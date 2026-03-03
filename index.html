@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>글로벌 투자 대시보드</title>
+    <!-- Tailwind CSS (디자인) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js (차트 라이브러리) -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Font Awesome (아이콘) -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body { font-family: 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; background-color: #f8fafc; color: #1e293b; }
+        .hidden { display: none !important; }
+        /* 테이블 스크롤바 꾸미기 */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+    </style>
+</head>
+<body>
+
+    <!-- ================= 1. 로그인 화면 ================= -->
+    <div id="login-section" class="min-h-screen flex items-center justify-center p-4 hidden">
+        <div class="max-w-md w-full bg-white rounded-2xl shadow-xl border border-slate-100 p-8">
+            <div class="text-center mb-8">
+                <div class="w-16 h-16 bg-indigo-100 text-indigo-600 rounded-full flex items-center justify-center mx-auto mb-4">
+                    <i class="fa-solid fa-lock text-2xl"></i>
+                </div>
+                <h1 class="text-2xl font-bold text-slate-900">포트폴리오 대시보드</h1>
+                <p class="text-sm text-slate-500 mt-2">Firebase에 등록된 이메일로 로그인하세요</p>
+            </div>
+
+            <form id="login-form" class="space-y-5">
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">이메일 주소</label>
+                    <div class="relative">
+                        <i class="fa-solid fa-envelope absolute left-3 top-3.5 text-slate-400"></i>
+                        <input type="email" id="login-email" required class="w-full pl-10 pr-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" placeholder="name@example.com">
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-slate-700 mb-1">비밀번호</label>
+                    <div class="relative">
+                        <i class="fa-solid fa-key absolute left-3 top-3.5 text-slate-400"></i>
+                        <input type="password" id="login-password" required class="w-full pl-10 pr-4 py-2 border border-slate-300 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none" placeholder="••••••••">
+                    </div>
+                </div>
+                <p id="login-error" class="text-sm text-red-500 hidden"></p>
+                <button type="submit" id="login-btn" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-4 rounded-lg transition-colors">
+                    로그인
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- ================= 2. 메인 대시보드 화면 ================= -->
+    <div id="main-section" class="min-h-screen p-4 md:p-8 hidden">
+        <div class="max-w-7xl mx-auto space-y-6">
+            
+            <!-- 헤더 및 환율 정보 -->
+            <header class="flex flex-col md:flex-row justify-between items-start md:items-end pb-4 border-b border-slate-200 gap-4">
+                <div class="flex-1 w-full">
+                    <div class="flex justify-between items-center w-full">
+                        <h1 class="text-2xl md:text-3xl font-bold flex items-center gap-2 text-slate-900">
+                            <i class="fa-solid fa-earth-asia text-indigo-600"></i> 글로벌 투자 대시보드
+                        </h1>
+                        <button id="logout-btn" class="text-sm text-slate-500 hover:text-red-500 bg-white px-3 py-1.5 rounded-lg border border-slate-200 shadow-sm transition">
+                            <i class="fa-solid fa-arrow-right-from-bracket"></i> 로그아웃
+                        </button>
+                    </div>
+                    <div class="flex gap-4 mt-4">
+                        <button id="tab-btn-dashboard" class="tab-btn pb-2 font-semibold text-sm text-indigo-600 border-b-2 border-indigo-600 transition">자산 요약</button>
+                        <button id="tab-btn-manage" class="tab-btn pb-2 font-semibold text-sm text-slate-500 hover:text-slate-700 transition">
+                            <i class="fa-solid fa-gear"></i> 종목 관리
+                        </button>
+                    </div>
+                </div>
+                
+                <div class="flex bg-white px-4 py-2 rounded-lg border border-slate-200 shadow-sm text-sm gap-4 items-center">
+                    <div id="exchange-rates-display" class="flex items-center gap-4">
+                        <span class="text-slate-500"><i class="fa-solid fa-spinner fa-spin"></i> 환율 동기화 중...</span>
+                    </div>
+                    <button id="refresh-rates-btn" class="ml-2 text-slate-400 hover:text-indigo-600 transition" title="환율 새로고침">
+                        <i class="fa-solid fa-rotate-right"></i>
+                    </button>
+                </div>
+            </header>
+
+            <!-- 2-A. 자산 요약 탭 -->
+            <div id="tab-dashboard" class="space-y-6">
+                <!-- KPI 요약 카드 -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <div class="bg-white rounded-xl p-6 border border-slate-200 shadow-sm">
+                        <div class="flex items-center justify-between mb-4">
+                            <h2 class="text-sm font-semibold text-slate-500 uppercase">총 평가 금액 (KRW)</h2>
+                            <div class="p-2 bg-indigo-50 rounded-lg"><i class="fa-solid fa-wallet text-indigo-600"></i></div>
+                        </div>
+                        <div id="kpi-total-val" class="text-3xl font-bold text-slate-900">-</div>
+                        <div id="kpi-total-invest" class="mt-2 text-sm text-slate-500">투자 원금: -</div>
+                    </div>
+                    <div class="bg-white rounded-xl p-6 border border-slate-200 shadow-sm">
+                        <div class="flex items-center justify-between mb-4">
+                            <h2 class="text-sm font-semibold text-slate-500 uppercase">총 평가 손익</h2>
+                            <div id="kpi-profit-icon-box" class="p-2 rounded-lg bg-slate-50"><i id="kpi-profit-icon" class="fa-solid fa-minus text-slate-400"></i></div>
+                        </div>
+                        <div id="kpi-profit-val" class="text-3xl font-bold text-slate-900">-</div>
+                        <div class="mt-2 text-sm text-slate-500">실시간 환차손익 반영</div>
+                    </div>
+                    <div class="bg-white rounded-xl p-6 border border-slate-200 shadow-sm">
+                        <div class="flex items-center justify-between mb-4">
+                            <h2 class="text-sm font-semibold text-slate-500 uppercase">총 수익률</h2>
+                            <div id="kpi-rate-icon-box" class="p-2 rounded-lg bg-slate-50"><i id="kpi-rate-icon" class="fa-solid fa-minus text-slate-400"></i></div>
+                        </div>
+                        <div id="kpi-rate-val" class="text-3xl font-bold text-slate-900">-</div>
+                    </div>
+                </div>
+
+                <!-- 차트 영역 -->
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <!-- 도넛 차트 -->
+                    <div class="bg-white rounded-xl p-6 border border-slate-200 shadow-sm">
+                        <h2 class="text-lg font-bold text-slate-800 mb-4"><i class="fa-solid fa-chart-pie text-slate-500 mr-2"></i>국가별 자산 비중</h2>
+                        <div class="relative h-[250px] w-full flex justify-center items-center">
+                            <canvas id="allocationChart"></canvas>
+                        </div>
+                    </div>
+                    <!-- 요약 테이블 -->
+                    <div class="bg-white rounded-xl p-0 border border-slate-200 shadow-sm flex flex-col overflow-hidden">
+                        <div class="p-5 border-b border-slate-100">
+                            <h2 class="text-lg font-bold text-slate-800"><i class="fa-solid fa-list text-slate-500 mr-2"></i>보유 종목 현황</h2>
+                        </div>
+                        <div class="overflow-y-auto max-h-[250px]">
+                            <table class="w-full text-sm text-left">
+                                <thead class="bg-slate-50 text-slate-500 font-semibold sticky top-0">
+                                    <tr><th class="px-4 py-3">종목</th><th class="px-4 py-3 text-right">평가액 (₩)</th><th class="px-4 py-3 text-right">수익률</th></tr>
+                                </thead>
+                                <tbody id="dashboard-table-body" class="divide-y divide-slate-100">
+                                    <!-- JS Render -->
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2-B. 종목 관리 탭 -->
+            <div id="tab-manage" class="space-y-6 hidden">
+                <!-- 종목 추가 폼 -->
+                <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                    <div class="bg-slate-50 px-6 py-4 border-b border-slate-200">
+                        <h2 class="text-lg font-bold text-slate-800"><i class="fa-solid fa-plus text-indigo-600 mr-2"></i>신규 종목 등록 (클라우드 동기화)</h2>
+                    </div>
+                    <form id="add-item-form" class="p-6">
+                        <div class="grid grid-cols-1 md:grid-cols-6 gap-4 items-end">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-500 mb-1">시장</label>
+                                <select id="inp-market" class="w-full p-2.5 border border-slate-300 rounded-lg outline-none focus:border-indigo-500">
+                                    <option value="KR">한국 (KRW)</option>
+                                    <option value="US">미국 (USD)</option>
+                                    <option value="JP">일본 (JPY)</option>
+                                </select>
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-500 mb-1">종목코드/명</label>
+                                <input type="text" id="inp-symbol" required placeholder="ex: AAPL, 삼성전자" class="w-full p-2.5 border border-slate-300 rounded-lg outline-none focus:border-indigo-500">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-500 mb-1">보유 수량</label>
+                                <input type="number" id="inp-shares" required min="0" step="any" placeholder="수량" class="w-full p-2.5 border border-slate-300 rounded-lg outline-none focus:border-indigo-500">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-500 mb-1">매수 평균가</label>
+                                <input type="number" id="inp-avgprice" required min="0" step="any" placeholder="현지 통화" class="w-full p-2.5 border border-slate-300 rounded-lg outline-none focus:border-indigo-500">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-500 mb-1">현재가 (선택)</label>
+                                <input type="number" id="inp-currprice" min="0" step="any" placeholder="미입력시 매수가" class="w-full p-2.5 border border-slate-300 rounded-lg outline-none focus:border-indigo-500">
+                            </div>
+                            <div>
+                                <button type="submit" class="w-full bg-slate-900 hover:bg-slate-800 text-white font-semibold py-2.5 rounded-lg transition-colors">저장하기</button>
+                            </div>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- 관리 테이블 -->
+                <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+                    <div class="px-6 py-4 border-b border-slate-200 flex justify-between items-center bg-slate-50">
+                        <h2 class="text-lg font-bold text-slate-800">나의 포트폴리오 (Cloud DB)</h2>
+                        <button id="simulate-scrape-btn" class="flex items-center gap-2 text-sm bg-indigo-100 text-indigo-700 px-3 py-1.5 rounded-lg hover:bg-indigo-200 transition font-semibold">
+                            <i class="fa-solid fa-cloud-arrow-down"></i> 정보 연동
+                        </button>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-sm text-left">
+                            <thead class="bg-white text-slate-500 font-semibold border-b border-slate-200">
+                                <tr>
+                                    <th class="px-6 py-4">국가</th><th class="px-6 py-4">종목</th>
+                                    <th class="px-6 py-4 text-right">수량</th><th class="px-6 py-4 text-right">매수단가</th>
+                                    <th class="px-6 py-4 text-center">예상 배당 시기</th><th class="px-6 py-4 text-center">관리</th>
+                                </tr>
+                            </thead>
+                            <tbody id="manage-table-body" class="divide-y divide-slate-100">
+                                <!-- JS Render -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <!-- ================= Firebase 및 JS 로직 ================= -->
+    <script type="module">
+        // Firebase Modular SDK (CDN)
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
+        import { getAuth, signInWithEmailAndPassword, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-auth.js";
+        import { getFirestore, collection, addDoc, deleteDoc, doc, onSnapshot, query, orderBy, updateDoc } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+
+        // 선생님의 Firebase 설정
+        const firebaseConfig = {
+            apiKey: "AIzaSyCzQCN-CslhxvuFaZKLPLs43SgK8alod1M",
+            authDomain: "myportfoliodb-9971a.firebaseapp.com",
+            projectId: "myportfoliodb-9971a",
+            storageBucket: "myportfoliodb-9971a.firebasestorage.app",
+            messagingSenderId: "952544681972",
+            appId: "1:952544681972:web:de44cc13582fb8b147a3a1",
+            measurementId: "G-255W8CSNX4"
+        };
+
+        // Firebase 초기화
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        // 전역 상태
+        let currentUser = null;
+        let portfolioData = [];
+        let exchangeRates = { USD: 1350, JPY: 9 };
+        let unsubscribeDB = null;
+        let chartInstance = null;
+
+        // 색상 및 포맷팅 설정
+        const COLORS = { KR: '#3b82f6', US: '#ef4444', JP: '#10b981' };
+        const formatNum = (num) => new Intl.NumberFormat('ko-KR').format(num);
+        const formatKRW = (num) => new Intl.NumberFormat('ko-KR', { style: 'currency', currency: 'KRW', maximumFractionDigits: 0 }).format(num);
+        
+        // DOM 요소
+        const loginSec = document.getElementById('login-section');
+        const mainSec = document.getElementById('main-section');
+        const tabDashBtn = document.getElementById('tab-btn-dashboard');
+        const tabManBtn = document.getElementById('tab-btn-manage');
+        const tabDash = document.getElementById('tab-dashboard');
+        const tabMan = document.getElementById('tab-manage');
+
+        // ==== 1. 환율 가져오기 ====
+        async function fetchRates() {
+            document.getElementById('exchange-rates-display').innerHTML = `<span class="text-slate-500"><i class="fa-solid fa-spinner fa-spin"></i> 환율 동기화 중...</span>`;
+            try {
+                const res = await fetch('https://open.er-api.com/v6/latest/USD');
+                const data = await res.json();
+                exchangeRates.USD = data.rates.KRW;
+                exchangeRates.JPY = data.rates.KRW / data.rates.JPY;
+            } catch (e) {
+                console.error("환율 API 에러", e);
+            }
+            document.getElementById('exchange-rates-display').innerHTML = `
+                <div class="flex items-center gap-1"><span class="text-slate-400 font-medium">USD</span><span class="font-bold">${exchangeRates.USD.toFixed(2)}</span></div>
+                <div class="w-px h-4 bg-slate-300"></div>
+                <div class="flex items-center gap-1"><span class="text-slate-400 font-medium">JPY</span><span class="font-bold">${exchangeRates.JPY.toFixed(2)}</span></div>
+            `;
+            updateDashboardUI(); // 환율이 갱신되면 화면 다시 그리기
+        }
+        document.getElementById('refresh-rates-btn').addEventListener('click', fetchRates);
+
+        // ==== 2. Firebase 인증 (로그인/로그아웃) ====
+        onAuthStateChanged(auth, (user) => {
+            if (user) {
+                currentUser = user;
+                loginSec.classList.add('hidden');
+                mainSec.classList.remove('hidden');
+                fetchRates();
+                loadDataFromFirestore(user.uid);
+            } else {
+                currentUser = null;
+                loginSec.classList.remove('hidden');
+                mainSec.classList.add('hidden');
+                if (unsubscribeDB) unsubscribeDB(); // DB 연결 끊기
+            }
+        });
+
+        document.getElementById('login-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const email = document.getElementById('login-email').value;
+            const pwd = document.getElementById('login-password').value;
+            const btn = document.getElementById('login-btn');
+            const err = document.getElementById('login-error');
+            
+            btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> 로그인 중...`;
+            err.classList.add('hidden');
+            
+            try {
+                await signInWithEmailAndPassword(auth, email, pwd);
+            } catch (error) {
+                err.textContent = "로그인 실패: 이메일과 비밀번호를 확인하세요.";
+                err.classList.remove('hidden');
+            } finally {
+                btn.innerHTML = `로그인`;
+            }
+        });
+
+        document.getElementById('logout-btn').addEventListener('click', () => signOut(auth));
+
+        // ==== 3. Firestore 데이터 로드 및 처리 ====
+        function loadDataFromFirestore(uid) {
+            const q = query(collection(db, 'users', uid, 'portfolio'));
+            unsubscribeDB = onSnapshot(q, (snapshot) => {
+                portfolioData = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                updateDashboardUI();
+            });
+        }
+
+        // 종목 추가
+        document.getElementById('add-item-form').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            if(!currentUser) return;
+            const btn = e.target.querySelector('button');
+            btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> 저장 중...`;
+            
+            const market = document.getElementById('inp-market').value;
+            const symbol = document.getElementById('inp-symbol').value;
+            const shares = Number(document.getElementById('inp-shares').value);
+            const avgPrice = Number(document.getElementById('inp-avgprice').value);
+            const currPriceRaw = document.getElementById('inp-currprice').value;
+            const currentPrice = currPriceRaw ? Number(currPriceRaw) : avgPrice;
+
+            try {
+                await addDoc(collection(db, 'users', currentUser.uid, 'portfolio'), {
+                    market, symbol, shares, avgPrice, currentPrice,
+                    currency: market === 'KR' ? 'KRW' : market === 'US' ? 'USD' : 'JPY',
+                    dividend: '정보 없음',
+                    createdAt: new Date().toISOString()
+                });
+                e.target.reset(); // 폼 초기화
+                alert("종목이 성공적으로 저장되었습니다!");
+                
+                // 저장 완료 후 대시보드 탭으로 자동 이동 (UX 개선)
+                tabDashBtn.click();
+
+            } catch (error) {
+                alert("저장 실패: " + error.message);
+            } finally {
+                btn.innerHTML = `저장하기`;
+            }
+        });
+
+        // 삭제 기능 (전역 접근 가능하게 window에 바인딩)
+        window.deleteStock = async (id) => {
+            if(confirm("정말 이 종목을 삭제하시겠습니까?")) {
+                await deleteDoc(doc(db, 'users', currentUser.uid, 'portfolio', id));
+            }
+        };
+
+        // 가상 스크래핑 연동
+        document.getElementById('simulate-scrape-btn').addEventListener('click', async () => {
+            if(!currentUser || portfolioData.length === 0) return alert("종목을 먼저 등록해주세요.");
+            alert("서버 통신 시뮬레이션: 배당금과 최신 주가를 업데이트합니다.");
+            
+            portfolioData.forEach(async (item) => {
+                const newDiv = item.market === 'US' ? '3, 6, 9, 12월' : item.market === 'KR' ? '4월 (결산)' : '5월';
+                const newPrice = item.currentPrice * (1 + (Math.random() * 0.04 - 0.02)); // -2% ~ +2% 랜덤
+                await updateDoc(doc(db, 'users', currentUser.uid, 'portfolio', item.id), {
+                    dividend: newDiv, currentPrice: newPrice
+                });
+            });
+        });
+
+        // ==== 4. UI 렌더링 로직 ====
+        function updateDashboardUI() {
+            if(portfolioData.length === 0) {
+                document.getElementById('kpi-total-val').innerText = '₩0';
+                document.getElementById('kpi-profit-val').innerText = '₩0';
+                document.getElementById('kpi-rate-val').innerText = '0.00%';
+                if(chartInstance) chartInstance.destroy();
+                document.getElementById('dashboard-table-body').innerHTML = `<tr><td colspan="3" class="text-center py-6 text-slate-400">데이터가 없습니다.</td></tr>`;
+                document.getElementById('manage-table-body').innerHTML = `<tr><td colspan="6" class="text-center py-6 text-slate-400">데이터가 없습니다.</td></tr>`;
+                return;
+            }
+
+            let totalInvest = 0, totalCurrent = 0;
+            let mktAlloc = { KR: 0, US: 0, JP: 0 };
+            let processed = [];
+
+            portfolioData.forEach(item => {
+                const rate = item.market === 'US' ? exchangeRates.USD : item.market === 'JP' ? exchangeRates.JPY : 1;
+                const invLocal = item.shares * item.avgPrice;
+                const curLocal = item.shares * item.currentPrice;
+                const pLocal = curLocal - invLocal;
+                
+                const invKRW = invLocal * rate;
+                const curKRW = curLocal * rate;
+                const rRate = (pLocal / invLocal) * 100;
+
+                totalInvest += invKRW;
+                totalCurrent += curKRW;
+                mktAlloc[item.market] += curKRW;
+
+                processed.push({ ...item, curKRW, rRate, rate, pLocal });
+            });
+
+            processed.sort((a, b) => b.curKRW - a.curKRW);
+            const totalProfit = totalCurrent - totalInvest;
+            const totalRate = (totalProfit / totalInvest) * 100;
+
+            // KPI 업데이트
+            document.getElementById('kpi-total-val').innerText = formatKRW(totalCurrent);
+            document.getElementById('kpi-total-invest').innerText = `투자 원금: ${formatKRW(totalInvest)}`;
+            
+            const pValEl = document.getElementById('kpi-profit-val');
+            const pIconBox = document.getElementById('kpi-profit-icon-box');
+            const pIcon = document.getElementById('kpi-profit-icon');
+            pValEl.innerText = `${totalProfit > 0 ? '+' : ''}${formatKRW(totalProfit)}`;
+            if(totalProfit >= 0) {
+                pValEl.className = 'text-3xl font-bold text-emerald-600';
+                pIconBox.className = 'p-2 rounded-lg bg-emerald-50';
+                pIcon.className = 'fa-solid fa-arrow-trend-up text-emerald-600';
+            } else {
+                pValEl.className = 'text-3xl font-bold text-red-600';
+                pIconBox.className = 'p-2 rounded-lg bg-red-50';
+                pIcon.className = 'fa-solid fa-arrow-trend-down text-red-600';
+            }
+
+            const rValEl = document.getElementById('kpi-rate-val');
+            const rIconBox = document.getElementById('kpi-rate-icon-box');
+            const rIcon = document.getElementById('kpi-rate-icon');
+            rValEl.innerText = `${totalRate > 0 ? '+' : ''}${totalRate.toFixed(2)}%`;
+            if(totalRate >= 0) {
+                rValEl.className = 'text-3xl font-bold text-emerald-600';
+                rIconBox.className = 'p-2 rounded-lg bg-emerald-50';
+                rIcon.className = 'fa-solid fa-arrow-trend-up text-emerald-600';
+            } else {
+                rValEl.className = 'text-3xl font-bold text-red-600';
+                rIconBox.className = 'p-2 rounded-lg bg-red-50';
+                rIcon.className = 'fa-solid fa-arrow-trend-down text-red-600';
+            }
+
+            // 차트 렌더링 (Chart.js)
+            const ctx = document.getElementById('allocationChart').getContext('2d');
+            if(chartInstance) chartInstance.destroy(); // 기존 차트 초기화
+            chartInstance = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: ['한국 (KRW)', '미국 (USD)', '일본 (JPY)'],
+                    datasets: [{
+                        data: [mktAlloc.KR, mktAlloc.US, mktAlloc.JP],
+                        backgroundColor: [COLORS.KR, COLORS.US, COLORS.JP],
+                        borderWidth: 0
+                    }]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    plugins: {
+                        legend: { position: 'bottom', labels: { usePointStyle: true, boxWidth: 8 } },
+                        tooltip: { callbacks: { label: (ctx) => ` ${formatKRW(ctx.raw)}` } }
+                    },
+                    cutout: '70%'
+                }
+            });
+
+            // 테이블 렌더링
+            const mkBadge = (mkt) => {
+                const colors = mkt==='KR' ? 'bg-blue-50 text-blue-700 border-blue-200' : mkt==='US' ? 'bg-red-50 text-red-700 border-red-200' : 'bg-emerald-50 text-emerald-700 border-emerald-200';
+                return `<span class="px-2 py-0.5 rounded-full text-xs font-bold border ${colors}">${mkt}</span>`;
+            };
+            const mkSymbol = (mkt) => mkt==='USD' ? '$' : mkt==='JPY' ? '¥' : '₩';
+
+            // 대시보드 미니 테이블
+            document.getElementById('dashboard-table-body').innerHTML = processed.map(item => `
+                <tr class="hover:bg-slate-50">
+                    <td class="px-4 py-3 font-medium flex items-center gap-2">${mkBadge(item.market)} ${item.symbol}</td>
+                    <td class="px-4 py-3 text-right font-semibold">${formatKRW(item.curKRW)}</td>
+                    <td class="px-4 py-3 text-right font-bold ${item.rRate >= 0 ? 'text-emerald-600' : 'text-red-600'}">${item.rRate > 0 ? '+' : ''}${item.rRate.toFixed(2)}%</td>
+                </tr>
+            `).join('');
+
+            // 관리 테이블
+            document.getElementById('manage-table-body').innerHTML = processed.map(item => `
+                <tr class="hover:bg-slate-50">
+                    <td class="px-6 py-4">${mkBadge(item.market)}</td>
+                    <td class="px-6 py-4 font-bold text-slate-900">${item.symbol}</td>
+                    <td class="px-6 py-4 text-right font-medium">${formatNum(item.shares)}</td>
+                    <td class="px-6 py-4 text-right text-slate-500">${mkSymbol(item.currency)}${formatNum(item.avgPrice)}</td>
+                    <td class="px-6 py-4 text-center text-indigo-600 font-medium bg-indigo-50/30">${item.dividend}</td>
+                    <td class="px-6 py-4 text-center">
+                        <button onclick="deleteStock('${item.id}')" class="text-slate-400 hover:text-red-500 transition"><i class="fa-solid fa-trash-can"></i></button>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        // ==== 5. 탭 전환 로직 ====
+        tabDashBtn.addEventListener('click', () => {
+            tabDash.classList.remove('hidden'); tabMan.classList.add('hidden');
+            tabDashBtn.className = "tab-btn pb-2 font-semibold text-sm text-indigo-600 border-b-2 border-indigo-600 transition";
+            tabManBtn.className = "tab-btn pb-2 font-semibold text-sm text-slate-500 hover:text-slate-700 transition";
+        });
+        tabManBtn.addEventListener('click', () => {
+            tabMan.classList.remove('hidden'); tabDash.classList.add('hidden');
+            tabManBtn.className = "tab-btn pb-2 font-semibold text-sm text-indigo-600 border-b-2 border-indigo-600 transition";
+            tabDashBtn.className = "tab-btn pb-2 font-semibold text-sm text-slate-500 hover:text-slate-700 transition";
+        });
+
+    </script>
+</body>
+</html>
